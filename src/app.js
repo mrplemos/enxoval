@@ -1,4 +1,5 @@
 import {calculate,matches,PHASES,TIMINGS,parseBackup} from './domain.js';
+import {DIAPER_SIZES,isDisposableDiaper,isIndividualUnit} from './diapers.js';
 import {repository} from './repository.js';
 
 const $=s=>document.querySelector(s);
@@ -14,12 +15,13 @@ function notify(message) {clearTimeout(timer);$('#notice').textContent=message;$
 function error(e) {console.error(e);notify(e.message || 'Não foi possível concluir. Tente novamente.');}
 function announceChange() {channel?.postMessage('changed');}
 async function update(action,message) {data=await action();render();announceChange();notify(message);}
-const title=b=>b.rule==='Tipo N2'?b.type:b.description;
+const title=b=>b.diaperSize&&isDisposableDiaper(b)?'Fraldas '+b.diaperSize:(b.rule==='Tipo N2'?b.type:b.description);
 const badge=r=>`<span class="badge ${r.need===0?'complete':r.have?'partial':'missing'}">${esc(r.status)}</span>`;
-const fits=r=>(!phase||r.phase===phase)&&(!category||r.category===category)&&(!query||[r.description,r.type,r.brand,r.color,r.gift].join(' ').toLocaleLowerCase('pt-BR').includes(query.toLocaleLowerCase('pt-BR')));
+const fits=r=>(!phase||r.phase===phase)&&(!category||r.category===category)&&(!query||[r.description,r.type,r.brand,r.color,r.gift,r.diaperSize||''].join(' ').toLocaleLowerCase('pt-BR').includes(query.toLocaleLowerCase('pt-BR')));
 
 function filters() {return `<div class="filters"><label>Buscar<input id="search" type="search" value="${esc(query)}" placeholder="Item, marca, presente…"></label><label>Fase<select id="phase">${options(uniq([...PHASES,...data.items.map(i=>i.phase),...data.benchmarks.map(b=>b.phase)]),phase,'Todas as fases')}</select></label><label>Categoria<select id="category">${options(uniq([...data.items,...data.benchmarks].map(i=>i.category)),category,'Todas as categorias')}</select></label></div>`;}
 function countingRule(row) {
+  if(row.diaperSize&&isDisposableDiaper(row))return 'Fraldas tamanho '+row.diaperSize+': mesma categoria e tipo, sem restrição de fase'+(row.rule==='Descrição N3'?', com descrição idêntica.':'.');
   const scope=row.rule==='Tipo N2'
     ? `Todos os itens do tipo “${row.type}”, independentemente da descrição.`
     : `Apenas itens com a descrição “${row.description}”.`;
@@ -34,6 +36,7 @@ function ownedDetails(row) {
         ['Categoria',item.category],
         ['Tipo',item.type],
         ['Fase',item.phase],
+        ['Tamanho de fralda',item.diaperSize||''],
         ['Loja / marca',item.brand],
         ['Cor / descrição',item.color],
         ['Fecho / tecido',item.fabric],
@@ -54,7 +57,7 @@ function shoppingList(rows) {
     <h3>${esc(category)}</h3>
     ${ordered.filter(r=>r.category===category).map(r=>`<article class="layette-item">
       <div class="item-line">
-        <div class="item-name"><h4>${esc(title(r))}</h4><span>${esc(r.phase)} · Prioridade ${esc(r.priority.toLowerCase())}</span>
+        <div class="item-name"><h4>${esc(title(r))}</h4><span>${r.diaperSize?`Tamanho ${esc(r.diaperSize)}`:esc(r.phase)} · Prioridade ${esc(r.priority.toLowerCase())}</span>
           <span class="badge purchase-timing" data-timing-label="${esc(r.timing)}">${r.timing==='Planejar'?'Planejar compra':esc(r.timing)}</span></div>
         <div class="item-status"><strong>${r.need===1?'Falta':'Faltam'} ${r.need}</strong> <span>${esc(r.unit)}</span><small>Temos ${r.have} de ${r.target}</small></div>
         ${canEdit?`<button data-register="${esc(r.id)}">Registrar compra</button>`:''}
@@ -62,6 +65,22 @@ function shoppingList(rows) {
       ${ownedDetails(r)}
     </article>`).join('')}
   </section>`).join('');
+}
+function diaperDashboard(rows) {
+  const targets=rows.filter(row=>row.diaperSize&&isDisposableDiaper(row)).sort((a,b)=>
+    DIAPER_SIZES.indexOf(a.diaperSize)-DIAPER_SIZES.indexOf(b.diaperSize));
+  if(!targets.length&&!canEdit)return '';
+  const button=canEdit?'<button data-action="add-diaper-benchmark">+ Meta de fraldas</button>':'';
+  const content=targets.length?targets.map(row=>
+    '<article class="layette-item"><div class="item-line"><div class="item-name"><h3>Fraldas '+esc(row.diaperSize)+'</h3>'+
+    '<span>Unidades individuais · sem restrição por fase</span></div><div class="item-progress">'+
+    '<span><strong>'+row.have+'</strong> / '+row.target+'</span>'+
+    '<progress value="'+Math.min(row.have,row.target)+'" max="'+(row.target||1)+'" aria-label="Fraldas '+esc(row.diaperSize)+': '+row.have+' de '+row.target+'"></progress></div>'+
+    '<div class="item-status">'+badge(row)+'<small>Faltam '+row.need+' unidades</small></div>'+
+    (canEdit?'<button data-register="'+esc(row.id)+'">Registrar fraldas</button>':'')+
+    '</div></article>'
+  ).join(''):'<p class="hint">Crie uma meta independente para cada tamanho RN, P, M, G, XG ou XXG.</p>';
+  return '<section class="panel"><div class="section-heading"><h2>Fraldas por tamanho</h2>'+button+'</div>'+content+'</section>';
 }
 function render() {
   if(!data)return;
@@ -78,9 +97,11 @@ function render() {
   }
   let html=`<div class="page-heading"><div><p class="eyebrow">NOSSO ENXOVAL</p><h1>${{dashboard:'Um pequeno passo de cada vez.',compras:'O que ainda falta',base:'Tudo no seu lugar'}[page]}</h1></div>${canEdit?'<button class="primary" data-action="add">+ Adicionar item</button>':`<a class="button-link" href="${loginHref}">Entrar para editar</a>`}</div>`;
   if(page==='dashboard') {
-    const phases=uniq([...PHASES.filter(p=>rows.some(r=>r.phase===p)),...rows.map(r=>r.phase)]);
+    html+=diaperDashboard(rows);
+    const ordinaryRows=rows.filter(row=>!row.diaperSize);
+    const phases=uniq([...PHASES.filter(p=>ordinaryRows.some(r=>r.phase===p)),...ordinaryRows.map(r=>r.phase)]);
     if(!phases.includes(dashboardPhase))dashboardPhase=phases[0]||'RN';
-    const phaseRows=rows.filter(r=>r.phase===dashboardPhase);
+    const phaseRows=ordinaryRows.filter(r=>r.phase===dashboardPhase);
     const visible=phaseRows.filter(r=>!dashboardStatus||r.status===dashboardStatus);
     html+=`<div class="phase-tabs" aria-label="Fase do enxoval">${phases.map(p=>`<button data-dashboard-phase="${esc(p)}" aria-pressed="${p===dashboardPhase}">${esc(p)}</button>`).join('')}</div>
       <div class="section-heading phase-title"><h2>${esc(dashboardPhase)}</h2><span>${phaseRows.length} itens de referência</span></div>
@@ -92,7 +113,7 @@ function render() {
   } else if(page==='compras') {
     html+=`<p class="intro">As necessidades acompanham a base automaticamente. Registre o que ganhou ou comprou para atualizar esta lista.</p><div class="segments" aria-label="Momento da compra">${TIMINGS.map(t=>`<button data-timing="${t}" aria-pressed="${timing===t}">${t} <span>${rows.filter(r=>r.need&&r.timing===t).length}</span></button>`).join('')}</div><section class="panel">${filters()}${shoppingList(shown.filter(r=>r.need&&r.timing===timing))}</section>`;
   } else {
-    html+=`<div class="segments"><button data-tab="inventory" aria-pressed="${tab==='inventory'}">Inventário <span>${data.items.length}</span></button><button data-tab="benchmark" aria-pressed="${tab==='benchmark'}">Benchmark <span>${rows.length}</span></button></div><section class="panel">${tab==='benchmark'?'<div class="section-heading"><p>Metas independentes do inventário. Ajuste a referência sem alterar o que vocês têm.</p><button data-action="add-benchmark">+ Adicionar meta</button></div>':''}${filters()}${tab==='inventory'?inventoryTable(data.items.filter(fits)):benchmarkTable(shown,true)}</section>`;
+    html+=`<div class="segments"><button data-tab="inventory" aria-pressed="${tab==='inventory'}">Inventário <span>${data.items.length}</span></button><button data-tab="benchmark" aria-pressed="${tab==='benchmark'}">Benchmark <span>${rows.length}</span></button></div><section class="panel">${tab==='benchmark'?'<div class="section-heading"><p>Metas independentes do inventário. Ajuste a referência sem alterar o que vocês têm.</p><button data-action="add-benchmark">+ Adicionar meta</button><button data-action="add-diaper-benchmark">+ Meta de fraldas</button></div>':''}${filters()}${tab==='inventory'?inventoryTable(data.items.filter(fits)):benchmarkTable(shown,true)}</section>`;
   }
   $('#content').innerHTML=html;
   if($('#phase')) $('#phase').onchange=e=>{phase=e.target.value;render();};
@@ -101,28 +122,53 @@ function render() {
 }
 function benchmarkTable(rows,edit=false) {
   if(!rows.length)return '<div class="empty"><h3>Nenhuma pendência por aqui.</h3><p>Não há metas para estes filtros, ou todas já foram atendidas.</p></div>';
-  return `<div class="table-scroll"><table><caption class="sr-only">Comparação do inventário com as metas</caption><thead><tr><th>Item de referência</th><th>Fase</th><th>Meta</th><th>Temos</th><th>Falta</th><th>Situação</th><th>${edit?'Gerenciar':'Próximo passo'}</th></tr></thead><tbody>${rows.map(r=>`<tr><td><details><summary><strong>${esc(title(r))}</strong><small>${esc(r.category)} · ${esc(r.unit)}</small></summary><div class="detail"><p>Contagem: ${esc(r.rule)} · Prioridade ${esc(r.priority)}</p><p>Incluídos: ${r.included.length?r.included.map(id=>{const i=data.items.find(i=>i.id===id);return `${i.quantity} × ${esc(i.description)} (${esc(i.phase)})`;}).join('; '):'nenhum item correspondente'}</p>${r.sources.split(' | ').filter(s=>/^https?:\/\//.test(s)).map((s,n)=>`<a href="${esc(s)}" target="_blank" rel="noopener noreferrer">Fonte ${n+1}</a>`).join(' · ')}</div></details></td><td>${esc(r.phase)}</td><td>${r.target}</td><td>${r.have}</td><td><strong>${r.need}</strong></td><td>${badge(r)}</td><td>${edit?`<div class="row-actions"><button data-edit-benchmark="${esc(r.id)}">Editar</button><button class="danger" data-delete-benchmark="${esc(r.id)}" aria-label="Excluir meta ${esc(title(r))}">Excluir</button></div>`:esc(r.action)}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="table-scroll"><table><caption class="sr-only">Comparação do inventário com as metas</caption><thead><tr><th>Item de referência</th><th>Fase</th><th>Meta</th><th>Temos</th><th>Falta</th><th>Situação</th><th>${edit?'Gerenciar':'Próximo passo'}</th></tr></thead><tbody>${rows.map(r=>`<tr><td><details><summary><strong>${esc(title(r))}</strong><small>${esc(r.category)} · ${esc(r.unit)}</small></summary><div class="detail"><p>Contagem: ${esc(r.rule)} · Prioridade ${esc(r.priority)}</p><p>Incluídos: ${r.included.length?r.included.map(id=>{const i=data.items.find(i=>i.id===id);return `${i.quantity} × ${esc(i.description)} (${esc(i.phase)})`;}).join('; '):'nenhum item correspondente'}</p>${r.sources.split(' | ').filter(s=>/^https?:\/\//.test(s)).map((s,n)=>`<a href="${esc(s)}" target="_blank" rel="noopener noreferrer">Fonte ${n+1}</a>`).join(' · ')}</div></details></td><td>${r.diaperSize?'Tamanho '+esc(r.diaperSize):esc(r.phase)}</td><td>${r.target}</td><td>${r.have}</td><td><strong>${r.need}</strong></td><td>${badge(r)}</td><td>${edit?`<div class="row-actions"><button data-edit-benchmark="${esc(r.id)}">Editar</button><button class="danger" data-delete-benchmark="${esc(r.id)}" aria-label="Excluir meta ${esc(title(r))}">Excluir</button></div>`:esc(r.action)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function inventoryTable(items) {
   if(!items.length)return '<div class="empty"><h3>Nenhum item encontrado</h3><p>Altere os filtros ou adicione um item à base.</p></div>';
-  return `<p class="table-count">${items.length} registros · ${items.reduce((s,i)=>s+i.quantity,0)} quantidades cadastradas</p><div class="table-scroll"><table><caption class="sr-only">Inventário do enxoval</caption><thead><tr><th>Item</th><th>Fase</th><th>Quantidade</th><th>Detalhes</th><th>Ações</th></tr></thead><tbody>${items.map(i=>`<tr><td><strong>${esc(i.description)}</strong><small>${esc(i.category)} → ${esc(i.type)}</small><small>${esc(i.id)}${data.benchmarks.some(b=>matches(i,b))?'':' · Sem meta'}</small></td><td>${esc(i.phase)}</td><td><strong>${i.quantity}</strong> ${esc(i.unit)}</td><td><details><summary>${esc([i.brand,i.color].filter(Boolean).join(' · ')||'Ver atributos')}</summary><p>Presente de: ${esc(i.gift||'—')}<br>Fecho/tecido: ${esc(i.fabric||'—')}</p></details></td><td><div class="row-actions"><button data-edit="${esc(i.id)}" aria-label="Editar ${esc(i.description)}">Editar</button><button class="danger" data-delete="${esc(i.id)}" aria-label="Excluir ${esc(i.description)}">Excluir</button></div></td></tr>`).join('')}</tbody></table></div>`;
+  return `<p class="table-count">${items.length} registros · ${items.reduce((s,i)=>s+i.quantity,0)} quantidades cadastradas</p><div class="table-scroll"><table><caption class="sr-only">Inventário do enxoval</caption><thead><tr><th>Item</th><th>Fase</th><th>Quantidade</th><th>Detalhes</th><th>Ações</th></tr></thead><tbody>${items.map(i=>`<tr><td><strong>${esc(i.description)}</strong><small>${esc(i.category)} → ${esc(i.type)}</small><small>${esc(i.id)}${data.benchmarks.some(b=>matches(i,b))?'':' · Sem meta'}</small></td><td>${i.diaperSize?'Tamanho '+esc(i.diaperSize):esc(i.phase)}</td><td><strong>${i.quantity}</strong> ${esc(i.unit)}</td><td><details><summary>${esc([i.brand,i.color].filter(Boolean).join(' · ')||'Ver atributos')}</summary><p>Presente de: ${esc(i.gift||'—')}<br>Fecho/tecido: ${esc(i.fabric||'—')}</p></details></td><td><div class="row-actions"><button data-edit="${esc(i.id)}" aria-label="Editar ${esc(i.description)}">Editar</button><button class="danger" data-delete="${esc(i.id)}" aria-label="Excluir ${esc(i.description)}">Excluir</button></div></td></tr>`).join('')}</tbody></table></div>`;
 }
 const field=(key,label,value,extra='')=>`<label>${label}<input name="${key}" value="${esc(value)}" ${extra}></label>`;
 const select=(key,label,values,value)=>`<label>${label}<select name="${key}">${options(values,value)}</select></label>`;
-function openEditor(id,kind='item',benchmarkId) {
+function openEditor(id,kind='item',benchmarkId,diaperPreset=false) {
   const isBench=kind==='benchmark', collection=isBench?data.benchmarks:data.items;
   const existing=collection.find(i=>i.id===id), b=data.benchmarks.find(i=>i.id===benchmarkId);
   const item=existing|| (isBench?{category:'Roupas',type:'',description:'',phase:'RN',target:1,unit:'peça',rule:'Descrição N3',priority:'Alta',timing:'Comprar agora',sources:''}:{category:b?.category||'Roupas',type:b?.type||'',description:b?(b.rule==='Tipo N2'?b.type:b.description):'',quantity:1,unit:b?.unit||'peça',phase:b?.phase||'RN',brand:'',color:'',gift:'',fabric:''});
-  const records=[...data.items,...data.benchmarks], categories=uniq(records.map(i=>i.category));
-  const typesFor=category=>uniq(records.filter(i=>i.category===category).map(i=>i.type));
+  const reference=[...data.items,...data.benchmarks].find(isDisposableDiaper);
+  if(diaperPreset&&!existing)Object.assign(item,{
+    category:reference?.category||'Higiene',type:reference?.type||'Fraldas descartáveis',
+    description:'Fraldas descartáveis',phase:'Sem fase',unit:'unidade',diaperSize:'RN',
+    ...(isBench?{rule:'Tipo N2'}:{})
+  });
+  if(!isBench&&!existing&&b?.diaperSize)Object.assign(item,{diaperSize:b.diaperSize,phase:'Sem fase',unit:'unidade'});
+  const records=[...data.items,...data.benchmarks], categories=uniq([...records.map(i=>i.category),item.category]);
+  const typesFor=category=>uniq([...records.filter(i=>i.category===category).map(i=>i.type),...(category===item.category?[item.type]:[])]);
   const lists=['description','unit'].map(key=>`<datalist id="list-${key}">${options(uniq(records.map(i=>i[key])))}</datalist>`).join('');
-  $('#editor').innerHTML=`<form id="edit-form"><div class="section-heading"><h2 id="editor-title">${existing?'Editar':'+ Adicionar'} ${isBench?'meta':'item'}</h2><button type="button" data-close aria-label="Fechar">✕</button></div><div class="form-grid">${select('category','Categoria N1',categories,item.category)}${select('type','Tipo N2',typesFor(item.category),item.type)}${field('description',isBench?'Descrição N3 / escopo':'Descrição N3',item.description,'required list="list-description"')}${select('phase','Fase',uniq([...PHASES,...data.items.map(i=>i.phase),...data.benchmarks.map(i=>i.phase)]),item.phase)}${field(isBench?'target':'quantity',isBench?'Quantidade recomendada':'Quantidade',isBench?item.target:item.quantity,'required type="number" min="0" max="1000000" step="1"')}${field('unit','Unidade',item.unit,'required list="list-unit"')}${isBench?select('rule','Regra de contagem',['Descrição N3','Tipo N2'],item.rule)+select('priority','Prioridade',['Alta','Média','Baixa'],item.priority)+select('timing','Momento',TIMINGS,item.timing)+field('sources','Fontes (URLs separadas por |)',item.sources):field('brand','Loja / marca',item.brand)+field('color','Cor / descrição',item.color)+field('gift','Presente de',item.gift)+field('fabric','Fecho / tecido',item.fabric)}</div>${lists}<p class="hint">${isBench?'Tipo N2 soma todas as descrições do mesmo tipo e fase. Descrição N3 soma apenas a descrição exata.':'Tudo que está na Base é considerado possuído e entra automaticamente no total “Temos” quando a classificação e a fase correspondem ao benchmark.'}</p><p id="form-error" role="alert"></p><div class="dialog-actions"><button type="button" data-close>Cancelar</button><button class="primary" type="submit">Salvar ${isBench?'meta':'item'}</button></div></form>`;
+  const sizeSelectMarkup=`<label id="diaper-size-control" ${isDisposableDiaper(item)?'':'hidden'}>Tamanho da fralda<select name="diaperSize"><option value="">Selecione o tamanho</option>${options(DIAPER_SIZES,item.diaperSize||'')}</select></label>`;
+  $('#editor').innerHTML=`<form id="edit-form"><div class="section-heading"><h2 id="editor-title">${existing?'Editar':'+ Adicionar'} ${isBench?'meta':'item'}</h2><button type="button" data-close aria-label="Fechar">✕</button></div><div class="form-grid">${select('category','Categoria N1',categories,item.category)}${select('type','Tipo N2',typesFor(item.category),item.type)}${field('description',isBench?'Descrição N3 / escopo':'Descrição N3',item.description,'required list="list-description"')}${sizeSelectMarkup}${select('phase',isDisposableDiaper(item)?'Fase (não afeta fraldas)':'Fase',uniq([...PHASES,...data.items.map(i=>i.phase),...data.benchmarks.map(i=>i.phase)]),item.phase)}${field(isBench?'target':'quantity',isBench?'Quantidade recomendada':'Quantidade',isBench?item.target:item.quantity,'required type="number" min="0" max="1000000" step="1"')}${field('unit','Unidade',item.unit,'required list="list-unit"')}${isBench?select('rule','Regra de contagem',['Descrição N3','Tipo N2'],item.rule)+select('priority','Prioridade',['Alta','Média','Baixa'],item.priority)+select('timing','Momento',TIMINGS,item.timing)+field('sources','Fontes (URLs separadas por |)',item.sources):field('brand','Loja / marca',item.brand)+field('color','Cor / descrição',item.color)+field('gift','Presente de',item.gift)+field('fabric','Fecho / tecido',item.fabric)}</div>${lists}<p class="hint">Para fraldas descartáveis, escolha um tamanho RN/P/M/G/XG/XXG; informe a quantidade em unidades individuais. A fase não altera essa contagem. Registros antigos sem tamanho não entram em metas por tamanho.</p><p class="hint">${isBench?'Tipo N2 soma todas as descrições do mesmo tipo e fase. Descrição N3 soma apenas a descrição exata.':'Tudo que está na Base é considerado possuído e entra automaticamente no total “Temos” quando a classificação e a fase correspondem ao benchmark.'}</p><p id="form-error" role="alert"></p><div class="dialog-actions"><button type="button" data-close>Cancelar</button><button class="primary" type="submit">Salvar ${isBench?'meta':'item'}</button></div></form>`;
   $('#editor').showModal();
   const categorySelect=$('#edit-form [name="category"]'),typeSelect=$('#edit-form [name="type"]');
-  categorySelect.onchange=()=>{typeSelect.innerHTML=options(typesFor(categorySelect.value));};
+  const sizeControl=$('#diaper-size-control'),sizeSelect=$('#edit-form [name="diaperSize"]');
+  const refreshDiaper=()=>{
+    const form=$('#edit-form');
+    const classified=isDisposableDiaper(Object.fromEntries(new FormData(form)));
+    sizeControl.hidden=!classified;
+    sizeSelect.required=classified;
+    if(!classified)sizeSelect.value='';
+    if(classified&&!existing) {
+      form.elements.phase.value='Sem fase';
+      if(form.elements.unit.value==='peça')form.elements.unit.value='unidade';
+    }
+  };
+  categorySelect.onchange=()=>{typeSelect.innerHTML=options(typesFor(categorySelect.value));refreshDiaper();};
+  typeSelect.onchange=refreshDiaper;
+  $('#edit-form [name="description"]').oninput=refreshDiaper;
+  refreshDiaper();
   $('#edit-form').onsubmit=async e=>{
     e.preventDefault();const button=e.submitter;button.disabled=true;
-    try {const values=Object.fromEntries(new FormData(e.target));Object.keys(values).forEach(k=>values[k]=values[k].trim());values[isBench?'target':'quantity']=Number(values[isBench?'target':'quantity']);values.id=existing?.id||`${isBench?'BEN':'ITM'}-${crypto.randomUUID()}`;
+    try {const values=Object.fromEntries(new FormData(e.target));Object.keys(values).forEach(k=>values[k]=values[k].trim());values[isBench?'target':'quantity']=Number(values[isBench?'target':'quantity']);if(!values.diaperSize)delete values.diaperSize;
+      if(values.diaperSize&&!isIndividualUnit(values.unit))throw new Error('Informe a quantidade em unidades de fraldas, não em pacotes.');
+      values.id=existing?.id||`${isBench?'BEN':'ITM'}-${crypto.randomUUID()}`;
       await update(()=>isBench?repository.saveBenchmark(values):repository.saveItem(values),'Salvo. Os totais já foram atualizados.');$('#editor').close();
     } catch(e) {$('#form-error').textContent=e.message;} finally {button.disabled=false;}
   };
@@ -144,6 +190,7 @@ document.addEventListener('click',e=>{
   if('close'in d)$('#editor').close();
   if(d.action==='add')openEditor();
   if(d.action==='add-benchmark')openEditor(null,'benchmark');
+  if(d.action==='add-diaper-benchmark')openEditor(null,'benchmark',undefined,true);
   if(d.edit)openEditor(d.edit);
   if(d.editBenchmark)openEditor(d.editBenchmark,'benchmark');
   if(d.register&&canEdit)openEditor(null,'item',d.register);

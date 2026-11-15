@@ -1,10 +1,15 @@
+import {DIAPER_SIZES,isDisposableDiaper,isIndividualUnit} from './diapers.js';
 export const SCHEMA_VERSION = 3;
 export const PHASES = ['RN', '1–3 meses', '3–6 meses', '6–9 meses', '9–12 meses', 'Sem fase'];
 export const TIMINGS = ['Comprar agora', 'Planejar', 'Aguardar'];
 export const itemFields = ['id','category','type','description','quantity','unit','phase','brand','color','gift','fabric'];
 export const benchmarkFields = ['id','category','type','description','phase','target','unit','rule','priority','timing','sources'];
 export function matches(item, benchmark) {
-  return item.category === benchmark.category && item.type === benchmark.type && item.phase === benchmark.phase &&
+  const sizedDiaper=!!benchmark.diaperSize;
+  if(sizedDiaper && (!isDisposableDiaper(benchmark) || !isDisposableDiaper(item) ||
+     item.diaperSize !== benchmark.diaperSize))return false;
+  return item.category === benchmark.category && item.type === benchmark.type &&
+    (sizedDiaper || item.phase === benchmark.phase) &&
     (benchmark.rule === 'Tipo N2' || item.description === benchmark.description);
 }
 export function calculate(items, benchmarks) {
@@ -27,6 +32,12 @@ export function validateData(data) {
         else if (typeof row[field]!=='string' || row[field].length>10000) throw new Error(`Campo inválido: ${field}.`);
       }
       if (['id','category','type','description','phase','unit'].some(f=>!row[f].trim())) throw new Error('Preencha identificação, classificação, fase e unidade.');
+      if(Object.hasOwn(row,'diaperSize')) {
+        if(typeof row.diaperSize!=='string'||(row.diaperSize&&!DIAPER_SIZES.includes(row.diaperSize)))
+          throw new Error('Tamanho de fralda inválido.');
+        if(row.diaperSize && (!isDisposableDiaper(row)||!isIndividualUnit(row.unit)))
+          throw new Error('Fraldas com tamanho devem usar quantidades individuais, não pacotes.');
+      }
       if (ids.has(row.id)) throw new Error('O backup contém IDs duplicados.');
       ids.add(row.id);
       if (number==='target' && (!['Tipo N2','Descrição N3'].includes(row.rule) || !TIMINGS.includes(row.timing) || !['Alta','Média','Baixa'].includes(row.priority))) throw new Error('Regra de benchmark inválida.');
