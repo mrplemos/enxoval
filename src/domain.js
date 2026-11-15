@@ -35,8 +35,10 @@ export function validateData(data) {
       if(Object.hasOwn(row,'diaperSize')) {
         if(typeof row.diaperSize!=='string'||(row.diaperSize&&!DIAPER_SIZES.includes(row.diaperSize)))
           throw new Error('Tamanho de fralda inválido.');
-        if(row.diaperSize && (!isDisposableDiaper(row)||!isIndividualUnit(row.unit)))
-          throw new Error('Fraldas com tamanho devem usar quantidades individuais, não pacotes.');
+        if(row.diaperSize && !isDisposableDiaper(row))
+          throw new Error('Tamanho só se aplica a fraldas descartáveis.');
+        if(row.diaperSize && !isIndividualUnit(row.unit))
+          throw new Error('Fraldas com tamanho devem usar unidades individuais, não pacotes.');
       }
       if (ids.has(row.id)) throw new Error('O backup contém IDs duplicados.');
       ids.add(row.id);

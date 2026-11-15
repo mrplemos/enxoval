@@ -38,7 +38,7 @@ test('fraldas de pano não entram em metas de descartáveis',()=>{
  const cloth={...item('cloth',null,2),type:'Fralda de boca',description:'Fralda de boca'};
  assert.equal(isDisposableDiaper(cloth),false);
  const sized={...cloth,diaperSize:'P'};
- assert.throws(()=>validateData({schemaVersion:3,items:[sized],benchmarks:[]}),/unidades individuais/);
+ assert.throws(()=>validateData({schemaVersion:3,items:[sized],benchmarks:[]}),/descartáveis/);
 });
 test('leitura pública preserva tamanho e oculta presenteadores',()=>{
  const snapshot={schemaVersion:3,items:[item('p','P',40)],benchmarks:[benchmark('target','P',100)]};

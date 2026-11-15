@@ -153,7 +153,7 @@ function openEditor(id,kind='item',benchmarkId,diaperPreset=false) {
     const form=$('#edit-form');
     const classified=isDisposableDiaper(Object.fromEntries(new FormData(form)));
     sizeControl.hidden=!classified;
-    sizeSelect.required=classified;
+    sizeSelect.required=classified&&(!existing||!!existing.diaperSize);
     if(!classified)sizeSelect.value='';
     if(classified&&!existing) {
       form.elements.phase.value='Sem fase';
