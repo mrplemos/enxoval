@@ -32,6 +32,9 @@ export function validateData(data) {
         else if (typeof row[field]!=='string' || row[field].length>10000) throw new Error(`Campo inválido: ${field}.`);
       }
       if (['id','category','type','description','phase','unit'].some(f=>!row[f].trim())) throw new Error('Preencha identificação, classificação, fase e unidade.');
+      if(Object.hasOwn(row,'diaperDetails') &&
+         (typeof row.diaperDetails!=='string'||row.diaperDetails.length>10000))
+        throw new Error('Comentários de fraldas inválidos.');
       if(Object.hasOwn(row,'diaperSize')) {
         if(typeof row.diaperSize!=='string'||(row.diaperSize&&!DIAPER_SIZES.includes(row.diaperSize)))
           throw new Error('Tamanho de fralda inválido.');

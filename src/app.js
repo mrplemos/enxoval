@@ -37,6 +37,7 @@ function ownedDetails(row) {
         ['Tipo',item.type],
         ['Fase',item.phase],
         ['Tamanho de fralda',item.diaperSize||''],
+        ['Comentários / detalhes',item.diaperDetails||''],
         ['Loja / marca',item.brand],
         ['Cor / descrição',item.color],
         ['Fecho / tecido',item.fabric],
@@ -70,7 +71,7 @@ function diaperDashboard(rows) {
   const targets=rows.filter(row=>row.diaperSize&&isDisposableDiaper(row)).sort((a,b)=>
     DIAPER_SIZES.indexOf(a.diaperSize)-DIAPER_SIZES.indexOf(b.diaperSize));
   if(!targets.length&&!canEdit)return '';
-  const button=canEdit?'<button data-action="add-diaper-benchmark">+ Meta de fraldas</button>':'';
+  const button=canEdit?'<button data-action="add-diaper-benchmark">+ Meta de fraldas</button><button data-action="add-diaper-item">+ Registrar fraldas</button>':'';
   const content=targets.length?targets.map(row=>
     '<article class="layette-item"><div class="item-line"><div class="item-name"><h3>Fraldas '+esc(row.diaperSize)+'</h3>'+
     '<span>Unidades individuais · sem restrição por fase</span></div><div class="item-progress">'+
@@ -113,7 +114,7 @@ function render() {
   } else if(page==='compras') {
     html+=`<p class="intro">As necessidades acompanham a base automaticamente. Registre o que ganhou ou comprou para atualizar esta lista.</p><div class="segments" aria-label="Momento da compra">${TIMINGS.map(t=>`<button data-timing="${t}" aria-pressed="${timing===t}">${t} <span>${rows.filter(r=>r.need&&r.timing===t).length}</span></button>`).join('')}</div><section class="panel">${filters()}${shoppingList(shown.filter(r=>r.need&&r.timing===timing))}</section>`;
   } else {
-    html+=`<div class="segments"><button data-tab="inventory" aria-pressed="${tab==='inventory'}">Inventário <span>${data.items.length}</span></button><button data-tab="benchmark" aria-pressed="${tab==='benchmark'}">Benchmark <span>${rows.length}</span></button></div><section class="panel">${tab==='benchmark'?'<div class="section-heading"><p>Metas independentes do inventário. Ajuste a referência sem alterar o que vocês têm.</p><button data-action="add-benchmark">+ Adicionar meta</button><button data-action="add-diaper-benchmark">+ Meta de fraldas</button></div>':''}${filters()}${tab==='inventory'?inventoryTable(data.items.filter(fits)):benchmarkTable(shown,true)}</section>`;
+    html+=`<div class="segments"><button data-tab="inventory" aria-pressed="${tab==='inventory'}">Inventário <span>${data.items.length}</span></button><button data-tab="benchmark" aria-pressed="${tab==='benchmark'}">Benchmark <span>${rows.length}</span></button></div><section class="panel">${tab==='benchmark'?'<div class="section-heading"><p>Metas independentes do inventário. Ajuste a referência sem alterar o que vocês têm.</p><button data-action="add-benchmark">+ Adicionar meta</button><button data-action="add-diaper-benchmark">+ Meta de fraldas</button><button data-action="add-diaper-item">+ Registrar fraldas</button></div>':''}${filters()}${tab==='inventory'?inventoryTable(data.items.filter(fits)):benchmarkTable(shown,true)}</section>`;
   }
   $('#content').innerHTML=html;
   if($('#phase')) $('#phase').onchange=e=>{phase=e.target.value;render();};
@@ -126,13 +127,62 @@ function benchmarkTable(rows,edit=false) {
 }
 function inventoryTable(items) {
   if(!items.length)return '<div class="empty"><h3>Nenhum item encontrado</h3><p>Altere os filtros ou adicione um item à base.</p></div>';
-  return `<p class="table-count">${items.length} registros · ${items.reduce((s,i)=>s+i.quantity,0)} quantidades cadastradas</p><div class="table-scroll"><table><caption class="sr-only">Inventário do enxoval</caption><thead><tr><th>Item</th><th>Fase</th><th>Quantidade</th><th>Detalhes</th><th>Ações</th></tr></thead><tbody>${items.map(i=>`<tr><td><strong>${esc(i.description)}</strong><small>${esc(i.category)} → ${esc(i.type)}</small><small>${esc(i.id)}${data.benchmarks.some(b=>matches(i,b))?'':' · Sem meta'}</small></td><td>${i.diaperSize?'Tamanho '+esc(i.diaperSize):esc(i.phase)}</td><td><strong>${i.quantity}</strong> ${esc(i.unit)}</td><td><details><summary>${esc([i.brand,i.color].filter(Boolean).join(' · ')||'Ver atributos')}</summary><p>Presente de: ${esc(i.gift||'—')}<br>Fecho/tecido: ${esc(i.fabric||'—')}</p></details></td><td><div class="row-actions"><button data-edit="${esc(i.id)}" aria-label="Editar ${esc(i.description)}">Editar</button><button class="danger" data-delete="${esc(i.id)}" aria-label="Excluir ${esc(i.description)}">Excluir</button></div></td></tr>`).join('')}</tbody></table></div>`;
+  return `<p class="table-count">${items.length} registros · ${items.reduce((s,i)=>s+i.quantity,0)} quantidades cadastradas</p><div class="table-scroll"><table><caption class="sr-only">Inventário do enxoval</caption><thead><tr><th>Item</th><th>Fase</th><th>Quantidade</th><th>Detalhes</th><th>Ações</th></tr></thead><tbody>${items.map(i=>`<tr><td><strong>${esc(i.description)}</strong><small>${esc(i.category)} → ${esc(i.type)}</small><small>${esc(i.id)}${data.benchmarks.some(b=>matches(i,b))?'':' · Sem meta'}</small></td><td>${i.diaperSize?'Tamanho '+esc(i.diaperSize):esc(i.phase)}</td><td><strong>${i.quantity}</strong> ${esc(i.unit)}</td><td><details><summary>${esc([i.brand,i.color].filter(Boolean).join(' · ')||'Ver atributos')}</summary><p>Presente de: ${esc(i.gift||'—')}<br>Fecho/tecido: ${esc(i.fabric||'—')}${i.diaperSize?'<br>Comentários / detalhes: '+esc(i.diaperDetails||'—'):''}</p></details></td><td><div class="row-actions"><button data-edit="${esc(i.id)}" aria-label="Editar ${esc(i.description)}">Editar</button><button class="danger" data-delete="${esc(i.id)}" aria-label="Excluir ${esc(i.description)}">Excluir</button></div></td></tr>`).join('')}</tbody></table></div>`;
 }
 const field=(key,label,value,extra='')=>`<label>${label}<input name="${key}" value="${esc(value)}" ${extra}></label>`;
 const select=(key,label,values,value)=>`<label>${label}<select name="${key}">${options(values,value)}</select></label>`;
+function openDiaperItemEditor(id,benchmarkId) {
+  const existing=data.items.find(row=>row.id===id);
+  const benchmark=data.benchmarks.find(row=>row.id===benchmarkId);
+  const reference=benchmark||data.benchmarks.find(row=>row.diaperSize&&isDisposableDiaper(row))||
+    data.items.find(row=>row.diaperSize&&isDisposableDiaper(row))||
+    [...data.items,...data.benchmarks].find(isDisposableDiaper);
+  const item=existing||{
+    category:reference?.category||'Higiene',
+    type:reference?.type||'Fraldas descartáveis',
+    description:benchmark?.rule==='Descrição N3'?benchmark.description:'Fraldas descartáveis',
+    quantity:1,unit:'unidade',phase:'Sem fase',
+    brand:'',color:'',gift:'',fabric:'',diaperDetails:'',
+    diaperSize:benchmark?.diaperSize||''
+  };
+  const legacyPackage=!!existing&&!isIndividualUnit(existing.unit);
+  const sizeOptions='<option value="">Selecione o tamanho</option>'+options(DIAPER_SIZES,item.diaperSize||'');
+  $('#editor').innerHTML=
+    '<form id="edit-form"><div class="section-heading"><h2 id="editor-title">'+
+    (existing?'Editar fraldas':'Registrar fraldas')+
+    '</h2><button type="button" data-close aria-label="Fechar">✕</button></div>'+
+    '<p class="hint">Informe o tamanho, a marca e o total de fraldas individuais. Não cadastre a quantidade de pacotes.</p>'+
+    (legacyPackage?'<p role="alert">Este registro antigo usava “'+esc(existing.unit)+'”. Reintroduza a quantidade TOTAL de fraldas individuais antes de salvar. Não há conversão automática.</p>':'')+
+    '<div class="form-grid">'+
+    '<label>Tamanho<select name="diaperSize" required>'+sizeOptions+'</select></label>'+
+    field('brand','Marca',item.brand||'','placeholder="Ex.: Pampers, Huggies"')+
+    field('quantity','Quantidade (fraldas individuais)',legacyPackage?'':item.quantity,'type="number" required min="0" max="1000000" step="1"')+
+    '<label>Comentários / detalhes<textarea name="diaperDetails" maxlength="10000" rows="3" placeholder="Ex.: tipo pants, fralda comum, linha do produto">'+esc(item.diaperDetails||'')+'</textarea></label>'+
+    '</div><p id="form-error" role="alert"></p><div class="dialog-actions">'+
+    '<button type="button" data-close>Cancelar</button><button class="primary" type="submit">Salvar fraldas</button></div></form>';
+  $('#editor').showModal();
+  $('#edit-form').onsubmit=async e=>{
+    e.preventDefault();
+    const button=e.submitter;
+    button.disabled=true;
+    try{
+      const fields=Object.fromEntries(new FormData(e.target));
+      const quantity=Number(fields.quantity);
+      if(!DIAPER_SIZES.includes(fields.diaperSize))throw new Error('Selecione o tamanho das fraldas.');
+      if(!Number.isSafeInteger(quantity)||quantity<0)throw new Error('Informe a quantidade em unidades individuais.');
+      const values={...item,diaperSize:fields.diaperSize,brand:fields.brand.trim(),
+        quantity,unit:'unidade',diaperDetails:fields.diaperDetails.trim(),
+        id:existing?.id||'ITM-'+crypto.randomUUID()};
+      await update(()=>repository.saveItem(values),'Fraldas registradas. As metas foram atualizadas.');
+      $('#editor').close();
+    }catch(error){$('#form-error').textContent=error.message;}
+    finally{button.disabled=false;}
+  };
+}
 function openEditor(id,kind='item',benchmarkId,diaperPreset=false) {
   const isBench=kind==='benchmark', collection=isBench?data.benchmarks:data.items;
   const existing=collection.find(i=>i.id===id), b=data.benchmarks.find(i=>i.id===benchmarkId);
+  if(!isBench&&(diaperPreset||isDisposableDiaper(existing)||!!b?.diaperSize))return openDiaperItemEditor(id,benchmarkId);
   const item=existing|| (isBench?{category:'Roupas',type:'',description:'',phase:'RN',target:1,unit:'peça',rule:'Descrição N3',priority:'Alta',timing:'Comprar agora',sources:''}:{category:b?.category||'Roupas',type:b?.type||'',description:b?(b.rule==='Tipo N2'?b.type:b.description):'',quantity:1,unit:b?.unit||'peça',phase:b?.phase||'RN',brand:'',color:'',gift:'',fabric:''});
   const reference=[...data.items,...data.benchmarks].find(isDisposableDiaper);
   if(diaperPreset&&!existing)Object.assign(item,{
@@ -191,6 +241,7 @@ document.addEventListener('click',e=>{
   if(d.action==='add')openEditor();
   if(d.action==='add-benchmark')openEditor(null,'benchmark');
   if(d.action==='add-diaper-benchmark')openEditor(null,'benchmark',undefined,true);
+  if(d.action==='add-diaper-item')openDiaperItemEditor();
   if(d.edit)openEditor(d.edit);
   if(d.editBenchmark)openEditor(d.editBenchmark,'benchmark');
   if(d.register&&canEdit)openEditor(null,'item',d.register);

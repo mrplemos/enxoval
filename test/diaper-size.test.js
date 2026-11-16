@@ -47,3 +47,17 @@ test('leitura pública preserva tamanho e oculta presenteadores',()=>{
  assert.equal(pub.items[0].gift,'');
  assert.equal(snapshot.items[0].gift,'Nome reservado');
 });
+
+test('detalhes como pants, marca e tamanho são armazenados sem mudar a contagem',()=>{
+ const pants={...item('pants','M',88,'Sem fase'),brand:'Marca A',
+   diaperDetails:'Tipo pants; embalagem noturna'};
+ const regular={...item('regular','M',52,'RN'),brand:'Marca B',
+   diaperDetails:'Modelo tradicional'};
+ const snapshot=validateData({schemaVersion:3,items:[pants,regular],
+   benchmarks:[benchmark('goal','M',200)]});
+ assert.equal(calculate(snapshot.items,snapshot.benchmarks)[0].have,140);
+ assert.equal(snapshot.items[0].brand,'Marca A');
+ assert.equal(snapshot.items[0].diaperDetails,'Tipo pants; embalagem noturna');
+ assert.equal(publicSnapshot(snapshot).items[0].diaperDetails,'Tipo pants; embalagem noturna');
+ assert.throws(()=>validateData({...snapshot,items:[{...pants,diaperDetails:5}]}),/Comentários/);
+});
