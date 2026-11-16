@@ -81,7 +81,7 @@ function diaperDashboard(rows) {
     (canEdit?'<button data-register="'+esc(row.id)+'">Registrar fraldas</button>':'')+
     '</div></article>'
   ).join(''):'<p class="hint">Crie uma meta independente para cada tamanho RN, P, M, G, XG ou XXG.</p>';
-  return '<section class="panel"><div class="section-heading"><h2>Fraldas por tamanho</h2>'+button+'</div>'+content+'</section>';
+  return '<section class="panel"><div class="section-heading"><h2>Fraldas</h2>'+button+'</div>'+content+'</section>';
 }
 function render() {
   if(!data)return;
@@ -98,7 +98,6 @@ function render() {
   }
   let html=`<div class="page-heading"><div><p class="eyebrow">NOSSO ENXOVAL</p><h1>${{dashboard:'Um pequeno passo de cada vez.',compras:'O que ainda falta',base:'Tudo no seu lugar'}[page]}</h1></div>${canEdit?'<button class="primary" data-action="add">+ Adicionar item</button>':`<a class="button-link" href="${loginHref}">Entrar para editar</a>`}</div>`;
   if(page==='dashboard') {
-    html+=diaperDashboard(rows);
     const ordinaryRows=rows.filter(row=>!row.diaperSize);
     const phases=uniq([...PHASES.filter(p=>ordinaryRows.some(r=>r.phase===p)),...ordinaryRows.map(r=>r.phase)]);
     if(!phases.includes(dashboardPhase))dashboardPhase=phases[0]||'RN';
@@ -111,6 +110,7 @@ function render() {
       ${shoppingList(phaseRows.filter(r=>r.need))}</section>
       <section class="panel phase-list"><div class="section-heading"><h2>${dashboardStatus||'Todos os itens'}</h2>${dashboardStatus?'<button data-dashboard-status="">Ver todos</button>':'<span>Temos / recomendado</span>'}</div>
       ${visible.length?visible.map(r=>`<article class="layette-item"><div class="item-line"><div class="item-name"><h3>${esc(title(r))}</h3><span>${esc(r.category)} · ${esc(r.unit)}</span></div><div class="item-progress"><span><strong>${r.have}</strong> / ${r.target}</span><progress value="${Math.min(r.have,r.target)}" max="${r.target||1}" aria-label="${esc(title(r))}: temos ${r.have} de ${r.target}"></progress></div><div class="item-status">${badge(r)}<small>${r.need?`Faltam ${r.need} · ${esc(r.timing)}`:r.surplus?`${r.surplus} acima da referência`:'Quantidade atendida'}</small></div>${r.need&&canEdit?`<button data-register="${esc(r.id)}">Registrar compra</button>`:''}</div>${ownedDetails(r)}</article>`).join(''):'<div class="empty"><h3>Nenhum item nesta situação</h3><p>Selecione outro status ou veja todos os itens da fase.</p></div>'}</section>`;
+    html+=diaperDashboard(rows);
   } else if(page==='compras') {
     html+=`<p class="intro">As necessidades acompanham a base automaticamente. Registre o que ganhou ou comprou para atualizar esta lista.</p><div class="segments" aria-label="Momento da compra">${TIMINGS.map(t=>`<button data-timing="${t}" aria-pressed="${timing===t}">${t} <span>${rows.filter(r=>r.need&&r.timing===t).length}</span></button>`).join('')}</div><section class="panel">${filters()}${shoppingList(shown.filter(r=>r.need&&r.timing===timing))}</section>`;
   } else {
